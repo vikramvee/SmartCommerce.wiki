@@ -39,21 +39,52 @@ Stage 1 (build)          Stage 2 (runtime)
 │ Source code        │      │ Nothing else    │
 └─────────────────┘      └─────────────────┘
      builds here              runs here
+```
 
-docker-compose.yml — What Each Section Does
-Ports
-ports:
-  - "5001:8080"   # HOST:CONTAINER
-Left side = port on YOUR machine
-Right side = port INSIDE the container
-depends_on
+## docker-compose.yml — What Each Section Does
+```dockerfile
+version: '3.8'   # docker-compose file format version
+services:         # define each container here
+order-service:                  # name you give this container
+    build:
+      context: .                  # look for Dockerfile starting HERE
+      dockerfile: OrderService/Dockerfile   # which Dockerfile to use
+    container_name: smartcommerce-order     # friendly name in docker ps
+    ports:
+      - "5001:8080"               # HOST:CONTAINER
+                                  # your laptop:5001 → container:8080
+environment:                  # inject config as env variables
+      - ASPNETCORE_ENVIRONMENT=Development
+      - AWS__ServiceURL=http://dynamodb-local:8000
+      # Notice: "dynamodb-local" is the SERVICE NAME below
+      # Docker resolves this automatically — like a hostname
 depends_on:
-  dynamodb-local:
-    condition: service_healthy
-OrderService waits for DynamoDB to pass health check before starting.
-Networks
+      dynamodb-local:
+        condition: service_healthy   # wait until DynamoDB passes health check
+                                     # before starting OrderService
+dynamodb-local:                 # second container
+    image: amazon/dynamodb-local  # use this pre-built image (no Dockerfile needed)
+    ports:
+      - "8000:8000"
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"]
+    #                                        ↑              ↑
+    #                               one shared DB      store in RAM
+    #                               file for all       (resets on restart)
+    #                               containers
+healthcheck:                  # how to know if DynamoDB is ready
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/shell || exit 1"]
+      interval: 5s                # check every 5 seconds
+      timeout: 3s                 # fail if no response in 3 seconds
+      retries: 5                  # try 5 times before giving up
+dynamodb-admin:                 # visual UI for DynamoDB
+    image: aaronshaf/dynamodb-admin
+    ports:
+      - "8001:8001"
+    environment:
+      - DYNAMO_ENDPOINT=http://dynamodb-local:8000
+      # again using service name "dynamodb-local" as hostname
 networks:
   smartcommerce-net:
-    driver: bridge
-All containers share a private network. They talk to each other
-using service names as hostnames e.g. http://dynamodb-local:8000
+    driver: bridge                # all services share this private network
+                                  # they can talk to each other by service name
+                                  # but are isolated from outside
