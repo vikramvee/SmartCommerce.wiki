@@ -235,6 +235,10 @@ Querying `PK = OUTBOX#UNPUBLISHED` returns only messages pending publication —
 ```bash
 bash scripts/start-dev.sh
 ```
+Then start the service and place an order:
+```bash
+dotnet run --project OrderService
+```
 
 Internally this:
 1. Starts DynamoDB Local + LocalStack
